@@ -50,6 +50,7 @@ export interface RepairOrder {
   repairDate: string;
   createdAt: string;
   printCount: number;
+  lastPrintedAt?: string;
   items: RepairItem[];
 }
 
@@ -67,14 +68,22 @@ export interface Part {
   updatedAt: string;
 }
 
+export type PurchaseOrderStatus = '待入库' | '部分入库' | '已入库' | '已作废';
+export type PurchasePaymentStatus = '未付款' | '部分付款' | '已付款';
+
 export interface PurchaseOrder {
   id: string;
   supplier: string;
   purchaseOrderNo: string;
   purchaseDate: string;
   totalAmount: number;
+  paidAmount: number;
+  status: PurchaseOrderStatus;
+  paymentStatus: PurchasePaymentStatus;
+  note?: string;
   items: PurchaseOrderItem[];
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface PurchaseOrderItem {
@@ -83,7 +92,9 @@ export interface PurchaseOrderItem {
   partId: string;
   partName: string;
   partSpec: string;
+  partUnit: string;
   quantity: number;
+  receivedQuantity: number;
   purchasePrice: number;
   subtotal: number;
 }
@@ -123,11 +134,33 @@ export interface PartPurchaseRecord {
   createdAt: string;
 }
 
+export interface SupplierMonthStats {
+  month: string;
+  purchaseAmount: number;
+  paidAmount: number;
+  unpaidAmount: number;
+}
+
 export interface SupplierStats {
   supplier: string;
   totalPurchaseAmount: number;
+  totalPaidAmount: number;
+  totalUnpaidAmount: number;
   purchaseCount: number;
-  parts: { partId: string; name: string; spec: string; quantity: number; amount: number }[];
+  monthStats: SupplierMonthStats[];
+  recentParts: { partId: string; name: string; spec: string; quantity: number; amount: number; lastPurchase: string }[];
+}
+
+export interface ReconciliationStats {
+  month: string;
+  repairOutAmount: number;
+  repairOutCost: number;
+  purchaseInAmount: number;
+  totalRevenue: number;
+  paidRevenue: number;
+  unpaidRevenue: number;
+  stockChange: number;
+  grossProfit: number;
 }
 
 export interface MonthlyStats {

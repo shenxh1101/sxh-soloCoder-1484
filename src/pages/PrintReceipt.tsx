@@ -1,11 +1,12 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useStore } from '@/store/useStore';
 import RepairReceipt from '@/components/RepairReceipt';
 
 export default function PrintReceipt() {
   const { id } = useParams<{ id: string }>();
-  const { repairOrders, vehicles, incrementPrintCount } = useStore();
+  const { repairOrders, vehicles, recordPrint } = useStore();
+  const [printInfo, setPrintInfo] = useState<{ printCount: number; isFirstPrint: boolean } | null>(null);
 
   const order = useMemo(() => {
     if (!id) return null;
@@ -23,18 +24,19 @@ export default function PrintReceipt() {
 
   useEffect(() => {
     if (id) {
-      incrementPrintCount(id);
+      const info = recordPrint(id);
+      setPrintInfo(info);
     }
-  }, [id, incrementPrintCount]);
+  }, [id, recordPrint]);
 
   useEffect(() => {
-    if (order) {
+    if (order && printInfo) {
       const timer = setTimeout(() => {
         window.print();
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [order]);
+  }, [order, printInfo]);
 
   if (!order) {
     return (
@@ -46,7 +48,11 @@ export default function PrintReceipt() {
 
   return (
     <div className="min-h-screen bg-white flex items-center justify-center py-8">
-      <RepairReceipt repairOrder={order} />
+      <RepairReceipt
+        repairOrder={order}
+        printCount={printInfo?.printCount || order.printCount || 0}
+        isFirstPrint={printInfo?.isFirstPrint ?? order.printCount === 0}
+      />
     </div>
   );
 }

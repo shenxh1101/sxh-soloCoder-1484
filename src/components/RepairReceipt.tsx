@@ -7,17 +7,28 @@ import { cn } from '@/lib/utils';
 interface RepairReceiptProps {
   repairOrder: RepairOrder & { ownerName?: string; orderNo?: string };
   className?: string;
+  printCount?: number;
+  isFirstPrint?: boolean;
 }
 
-function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repairOrder'] }) {
+function ReceiptContent({
+  repairOrder,
+  printCount: propPrintCount,
+  isFirstPrint: propIsFirstPrint,
+}: {
+  repairOrder: RepairReceiptProps['repairOrder'];
+  printCount?: number;
+  isFirstPrint?: boolean;
+}) {
   const partsTotal = useMemo(() => {
     return repairOrder.items.reduce((sum, item) => sum + item.subtotal, 0);
   }, [repairOrder.items]);
 
   const isPaid = repairOrder.status === '已完成';
   const isVoided = repairOrder.status === '已作废';
-  const printCount = repairOrder.printCount || 0;
-  const isReprint = printCount > 0;
+  const printCount = propPrintCount !== undefined ? propPrintCount : (repairOrder.printCount || 0);
+  const isFirstPrint = propIsFirstPrint !== undefined ? propIsFirstPrint : printCount === 0;
+  const isReprint = !isFirstPrint && printCount > 0;
 
   return (
     <div className="relative">
@@ -198,7 +209,12 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
   );
 }
 
-export default function RepairReceipt({ repairOrder, className }: RepairReceiptProps) {
+export default function RepairReceipt({
+  repairOrder,
+  className,
+  printCount,
+  isFirstPrint,
+}: RepairReceiptProps) {
   const handlePrint = () => {
     window.print();
   };
@@ -231,14 +247,22 @@ export default function RepairReceipt({ repairOrder, className }: RepairReceiptP
         className="print-only mx-auto bg-white p-6 shadow-sm"
         style={{ width: '148mm', minHeight: '210mm' }}
       >
-        <ReceiptContent repairOrder={repairOrder} />
+        <ReceiptContent
+          repairOrder={repairOrder}
+          printCount={printCount}
+          isFirstPrint={isFirstPrint}
+        />
       </div>
 
       <div
         className="mx-auto bg-white p-6 shadow-sm no-print"
         style={{ width: '148mm', minHeight: '210mm' }}
       >
-        <ReceiptContent repairOrder={repairOrder} />
+        <ReceiptContent
+          repairOrder={repairOrder}
+          printCount={printCount}
+          isFirstPrint={isFirstPrint}
+        />
       </div>
     </div>
   );

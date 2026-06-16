@@ -9,6 +9,7 @@ import {
   CreditCard,
   Wallet,
   ShoppingCart,
+  Scale,
 } from 'lucide-react';
 
 interface NavItem {
@@ -25,10 +26,14 @@ const navItems: NavItem[] = [
   { path: '/purchase-orders', label: '采购管理', icon: <ShoppingCart size={20} /> },
   { path: '/inventory', label: '配件库存', icon: <Package size={20} /> },
   { path: '/stock-logs', label: '库存流水', icon: <History size={20} /> },
+  { path: '/reconciliation', label: '对账', icon: <Scale size={20} /> },
   { path: '/reports', label: '统计报表', icon: <BarChart3 size={20} /> },
 ];
 
 const getPageTitle = (pathname: string): string => {
+  if (pathname.startsWith('/purchase-orders/')) {
+    return '采购管理';
+  }
   const item = navItems.find((item) => item.path === pathname);
   return item ? item.label : '仪表盘';
 };

@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Wallet, Search, Eye, Receipt, Banknote, CreditCard, Clock } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Wallet, Search, Eye, Receipt, Banknote, CreditCard, Clock, Calendar, User, Car } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
 import { formatDate, formatMoney } from '@/utils/format';
@@ -25,13 +25,29 @@ const STAT_METHODS: { method: PaymentMethod; icon: React.ReactNode; bgColor: str
 
 export default function PaymentRecords() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const getPaymentRecords = useStore((s) => s.getPaymentRecords);
 
   const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const urlYear = searchParams.get('year');
+  const urlMonth = searchParams.get('month');
+
+  const [year, setYear] = useState(urlYear ? Number(urlYear) : now.getFullYear());
+  const [month, setMonth] = useState(urlMonth ? Number(urlMonth) : now.getMonth() + 1);
   const [method, setMethod] = useState<PaymentMethod | '全部'>('全部');
-  const [appliedFilters, setAppliedFilters] = useState({ year: now.getFullYear(), month: now.getMonth() + 1, method: '全部' as PaymentMethod | '全部' });
+  const [plateNumber, setPlateNumber] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [appliedFilters, setAppliedFilters] = useState({
+    year: urlYear ? Number(urlYear) : now.getFullYear(),
+    month: urlMonth ? Number(urlMonth) : now.getMonth() + 1,
+    method: '全部' as PaymentMethod | '全部',
+    plateNumber: '',
+    ownerName: '',
+    startDate: '',
+    endDate: '',
+  });
 
   const years = useMemo(() => {
     const current = new Date().getFullYear();
@@ -40,11 +56,29 @@ export default function PaymentRecords() {
 
   const months = Array.from({ length: 12 }, (_, i) => i + 1);
 
+  useEffect(() => {
+    if (urlYear || urlMonth) {
+      setAppliedFilters({
+        year: urlYear ? Number(urlYear) : now.getFullYear(),
+        month: urlMonth ? Number(urlMonth) : now.getMonth() + 1,
+        method: '全部',
+        plateNumber: '',
+        ownerName: '',
+        startDate: '',
+        endDate: '',
+      });
+    }
+  }, [urlYear, urlMonth]);
+
   const records = useMemo(() => {
     return getPaymentRecords({
       year: appliedFilters.year,
       month: appliedFilters.month,
       method: appliedFilters.method === '全部' ? undefined : appliedFilters.method,
+      plateNumber: appliedFilters.plateNumber || undefined,
+      ownerName: appliedFilters.ownerName || undefined,
+      startDate: appliedFilters.startDate || undefined,
+      endDate: appliedFilters.endDate || undefined,
     });
   }, [getPaymentRecords, appliedFilters]);
 
@@ -71,7 +105,13 @@ export default function PaymentRecords() {
   }, [records]);
 
   const handleSearch = () => {
-    setAppliedFilters({ year, month, method });
+    setAppliedFilters({ year, month, method, plateNumber, ownerName, startDate, endDate });
+    if (year || month) {
+      const params: Record<string, string> = {};
+      if (year) params.year = String(year);
+      if (month) params.month = String(month);
+      setSearchParams(params);
+    }
   };
 
   const handleReset = () => {
@@ -81,7 +121,29 @@ export default function PaymentRecords() {
     setYear(resetYear);
     setMonth(resetMonth);
     setMethod('全部');
-    setAppliedFilters({ year: resetYear, month: resetMonth, method: '全部' });
+    setPlateNumber('');
+    setOwnerName('');
+    setStartDate('');
+    setEndDate('');
+    setAppliedFilters({
+      year: resetYear,
+      month: resetMonth,
+      method: '全部',
+      plateNumber: '',
+      ownerName: '',
+      startDate: '',
+      endDate: '',
+    });
+    setSearchParams({});
+  };
+
+  const handleViewRecord = (record: any) => {
+    if (record.repairOrderId.startsWith('purchase-')) {
+      const purchaseId = record.repairOrderId.replace('purchase-', '');
+      navigate(`/purchase-orders/${purchaseId}`);
+    } else {
+      navigate(`/repairs/${record.repairOrderId}`);
+    }
   };
 
   const getMethodBadgeClass = (m: PaymentMethod) => {
@@ -141,7 +203,33 @@ export default function PaymentRecords() {
                 ))}
               </select>
             </div>
-            <div className="lg:col-span-2">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5 flex items-center gap-1">
+                <Car size={14} />
+                车牌号
+              </label>
+              <input
+                type="text"
+                value={plateNumber}
+                onChange={(e) => setPlateNumber(e.target.value)}
+                placeholder="请输入车牌号"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5 flex items-center gap-1">
+                <User size={14} />
+                车主姓名
+              </label>
+              <input
+                type="text"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="请输入车主姓名"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 收款方式
               </label>
@@ -157,7 +245,7 @@ export default function PaymentRecords() {
                 ))}
               </select>
             </div>
-            <div className="flex items-end gap-2 lg:col-span-2">
+            <div className="flex items-end gap-2">
               <button
                 onClick={handleSearch}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
@@ -171,6 +259,27 @@ export default function PaymentRecords() {
               >
                 重置
               </button>
+            </div>
+            <div className="lg:col-span-3">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5 flex items-center gap-1">
+                <Calendar size={14} />
+                收款日期范围
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span className="text-gray-400">至</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -203,10 +312,10 @@ export default function PaymentRecords() {
                     收款时间
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    车牌号
+                    车牌号/单号
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                    车主姓名
+                    车主/供应商
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                     收款金额
@@ -262,11 +371,11 @@ export default function PaymentRecords() {
                       </td>
                       <td className="px-4 py-3 text-sm">
                         <button
-                          onClick={() => navigate(`/repairs/${record.repairOrderId}`)}
+                          onClick={() => handleViewRecord(record)}
                           className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium"
                         >
                           <Eye className="w-4 h-4" />
-                          查看维修单
+                          {record.repairOrderId.startsWith('purchase-') ? '查看采购单' : '查看维修单'}
                         </button>
                       </td>
                     </tr>

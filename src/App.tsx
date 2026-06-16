@@ -11,6 +11,7 @@ import PrintReceipt from "@/pages/PrintReceipt";
 import DebtLedger from "@/pages/DebtLedger";
 import PaymentRecords from "@/pages/PaymentRecords";
 import PurchaseOrders from "@/pages/PurchaseOrders";
+import Reconciliation from "@/pages/Reconciliation";
 
 export default function App() {
   return (
@@ -25,7 +26,10 @@ export default function App() {
           <Route path="repairs/:id" element={<RepairDetail />} />
           <Route path="debt-ledger" element={<DebtLedger />} />
           <Route path="payment-records" element={<PaymentRecords />} />
-          <Route path="purchase-orders" element={<PurchaseOrders />} />
+          <Route path="purchase-orders" element={<PurchaseOrders />}>
+            <Route path=":id" element={<PurchaseOrders />} />
+          </Route>
+          <Route path="reconciliation" element={<Reconciliation />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="stock-logs" element={<StockLogs />} />
           <Route path="reports" element={<Reports />} />

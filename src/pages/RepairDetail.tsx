@@ -21,7 +21,7 @@ const PAYMENT_METHODS: PaymentMethod[] = ['现金', '微信', '支付宝', '银�
 export default function RepairDetail() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { repairOrders, parts, updateRepairOrderStatus, voidRepairOrder, updateRepairOrder, incrementPrintCount } = useStore();
+  const { repairOrders, parts, updateRepairOrderStatus, voidRepairOrder, updateRepairOrder, recordPrint } = useStore();
 
   const [isEditing, setIsEditing] = useState(false);
   const [showVoidDialog, setShowVoidDialog] = useState(false);
@@ -172,8 +172,8 @@ export default function RepairDetail() {
 
   const handlePrint = () => {
     if (!order) return;
+    recordPrint(order.id);
     window.open(`/print/${order.id}`, '_blank');
-    incrementPrintCount(order.id);
   };
 
   const partsTotal = useMemo(() => {

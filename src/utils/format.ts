@@ -109,3 +109,14 @@ export function generateOrderNo(sequence?: number): string {
     : String(Math.floor(Math.random() * 10000)).padStart(4, '0');
   return `WX${year}${month}${day}${seq}`;
 }
+
+export function generatePurchaseOrderNo(sequence?: number): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const seq = sequence !== undefined
+    ? String(sequence).padStart(4, '0')
+    : String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  return `CG${year}${month}${day}${seq}`;
+}
