@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Part, RepairOrder, Vehicle, StockLog, MonthlyStats } from '@/types';
+import { Part, RepairOrder, Vehicle, StockLog, MonthlyStats, PartUsageDetail } from '@/types';
 import { mockData } from '@/data/mockData';
 
 interface AppState {
@@ -8,6 +8,7 @@ interface AppState {
   vehicles: Vehicle[];
   stockLogs: StockLog[];
   addRepairOrder: (order: RepairOrder) => void;
+  updateRepairOrderStatus: (orderId: string, status: '已完成' | '待付款') => void;
   addPart: (part: Part) => void;
   updatePart: (part: Part) => void;
   stockIn: (partId: string, quantity: number, reason: string) => void;
@@ -15,6 +16,7 @@ interface AppState {
   getRepairOrdersByPlate: (plate: string) => RepairOrder[];
   getLowStockParts: () => Part[];
   getMonthlyStats: (year: number, month: number) => MonthlyStats;
+  getPartUsageDetails: (partId: string, year: number, month: number) => PartUsageDetail[];
 }
 
 const STORAGE_KEY = 'repair-shop-data';
@@ -61,22 +63,35 @@ export const useStore = create<AppState>((set, get) => {
     addRepairOrder: (order: RepairOrder) => {
       const { parts, stockLogs } = get();
 
-      const newStockLogs: StockLog[] = order.items.map((item) => ({
-        id: generateId(),
-        partId: item.partId,
-        type: '出库',
-        quantity: item.quantity,
-        reason: '维修使用',
-        relatedOrderId: order.id,
-        createdAt: new Date().toISOString(),
-      }));
+      const partQtyMap = new Map<string, number>();
+      order.items.forEach((item) => {
+        const current = partQtyMap.get(item.partId) || 0;
+        partQtyMap.set(item.partId, current + item.quantity);
+      });
+
+      const newStockLogs: StockLog[] = [];
+      partQtyMap.forEach((totalQty, partId) => {
+        const part = parts.find((p) => p.id === partId);
+        newStockLogs.push({
+          id: generateId(),
+          partId,
+          partName: part?.name,
+          partSpec: part?.spec,
+          type: '出库',
+          quantity: totalQty,
+          reason: '维修使用',
+          relatedOrderId: order.id,
+          relatedPlateNumber: order.plateNumber,
+          createdAt: new Date().toISOString(),
+        });
+      });
 
       const updatedParts = parts.map((part) => {
-        const usedItem = order.items.find((item) => item.partId === part.id);
-        if (usedItem) {
+        const totalUsed = partQtyMap.get(part.id) || 0;
+        if (totalUsed > 0) {
           return {
             ...part,
-            stock: Math.max(0, part.stock - usedItem.quantity),
+            stock: Math.max(0, part.stock - totalUsed),
             updatedAt: new Date().toISOString(),
           };
         }
@@ -92,14 +107,16 @@ export const useStore = create<AppState>((set, get) => {
           id: generateId(),
           plateNumber: order.plateNumber,
           ownerPhone: order.ownerPhone,
+          ownerName: order.ownerName,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
         set({ vehicles: [...get().vehicles, newVehicle] });
-      } else if (existingVehicle.ownerPhone !== order.ownerPhone) {
+      } else {
         const updatedVehicle = {
           ...existingVehicle,
           ownerPhone: order.ownerPhone,
+          ownerName: order.ownerName || existingVehicle.ownerName,
           updatedAt: new Date().toISOString(),
         };
         set({
@@ -115,6 +132,22 @@ export const useStore = create<AppState>((set, get) => {
         stockLogs: [...stockLogs, ...newStockLogs],
       };
       set(newState);
+      saveToStorage(get());
+    },
+
+    updateRepairOrderStatus: (orderId: string, status: '已完成' | '待付款') => {
+      const { repairOrders } = get();
+      const updatedOrders = repairOrders.map((order) => {
+        if (order.id === orderId) {
+          return {
+            ...order,
+            status,
+            paidAt: status === '已完成' ? new Date().toISOString() : undefined,
+          };
+        }
+        return order;
+      });
+      set({ repairOrders: updatedOrders });
       saveToStorage(get());
     },
 
@@ -145,6 +178,8 @@ export const useStore = create<AppState>((set, get) => {
       const newLog: StockLog = {
         id: generateId(),
         partId,
+        partName: part.name,
+        partSpec: part.spec,
         type: '入库',
         quantity,
         reason,
@@ -176,6 +211,32 @@ export const useStore = create<AppState>((set, get) => {
       return get().parts.filter((p) => p.stock < p.minStock);
     },
 
+    getPartUsageDetails: (partId: string, year: number, month: number): PartUsageDetail[] => {
+      const { repairOrders } = get();
+      const details: PartUsageDetail[] = [];
+
+      repairOrders.forEach((order) => {
+        const date = new Date(order.repairDate);
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1) return;
+
+        order.items.forEach((item) => {
+          if (item.partId === partId) {
+            details.push({
+              repairOrderId: order.id,
+              plateNumber: order.plateNumber,
+              repairDate: order.repairDate,
+              quantity: item.quantity,
+              amount: item.subtotal,
+            });
+          }
+        });
+      });
+
+      return details.sort(
+        (a, b) => new Date(b.repairDate).getTime() - new Date(a.repairDate).getTime()
+      );
+    },
+
     getMonthlyStats: (year: number, month: number) => {
       const { repairOrders, parts } = get();
       const monthOrders = repairOrders.filter((order) => {
@@ -188,6 +249,13 @@ export const useStore = create<AppState>((set, get) => {
         0
       );
 
+      const paidRevenue = monthOrders
+        .filter((o) => o.status === '已完成')
+        .reduce((sum, order) => sum + order.totalAmount, 0);
+      const unpaidRevenue = monthOrders
+        .filter((o) => o.status === '待付款')
+        .reduce((sum, order) => sum + order.totalAmount, 0);
+
       const faultTypeMap = new Map<string, number>();
       monthOrders.forEach((order) => {
         const count = faultTypeMap.get(order.faultType) || 0;
@@ -197,22 +265,35 @@ export const useStore = create<AppState>((set, get) => {
         .map(([type, count]) => ({ type, count }))
         .sort((a, b) => b.count - a.count);
 
-      const partUsageMap = new Map<string, { quantity: number; amount: number }>();
+      const partUsageMap = new Map<
+        string,
+        { partId: string; name: string; spec: string; quantity: number; amount: number }
+      >();
       let totalPartCost = 0;
       monthOrders.forEach((order) => {
         order.items.forEach((item) => {
-          const existing = partUsageMap.get(item.partName) || { quantity: 0, amount: 0 };
-          partUsageMap.set(item.partName, {
-            quantity: existing.quantity + item.quantity, amount: existing.amount + item.subtotal });
+          const key = `${item.partId}`;
+          const existing = partUsageMap.get(key) || {
+            partId: item.partId,
+            name: item.partName,
+            spec: item.partSpec,
+            quantity: 0,
+            amount: 0,
+          };
+          partUsageMap.set(key, {
+            ...existing,
+            quantity: existing.quantity + item.quantity,
+            amount: existing.amount + item.subtotal,
+          });
           const part = parts.find((p) => p.id === item.partId);
           if (part) {
             totalPartCost += part.costPrice * item.quantity;
           }
         });
       });
-      const partUsageStats = Array.from(partUsageMap.entries())
-        .map(([name, { quantity, amount }]) => ({ name, quantity, amount }))
-        .sort((a, b) => b.quantity - a.quantity);
+      const partUsageStats = Array.from(partUsageMap.values()).sort(
+        (a, b) => b.quantity - a.quantity
+      );
 
       const dailyRevenueMap = new Map<string, number>();
       const daysInMonth = new Date(year, month, 0).getDate();
@@ -226,8 +307,9 @@ export const useStore = create<AppState>((set, get) => {
         const current = dailyRevenueMap.get(dateStr) || 0;
         dailyRevenueMap.set(dateStr, current + order.totalAmount);
       });
-      const dailyRevenue = Array.from(dailyRevenueMap.entries())
-        .map(([date, revenue]) => ({ date, revenue }));
+      const dailyRevenue = Array.from(dailyRevenueMap.entries()).map(
+        ([date, revenue]) => ({ date, revenue })
+      );
 
       const grossProfit = totalRevenue - totalPartCost;
 
@@ -235,6 +317,8 @@ export const useStore = create<AppState>((set, get) => {
         totalRevenue,
         totalPartCost,
         grossProfit,
+        paidRevenue,
+        unpaidRevenue,
         faultTypeStats,
         partUsageStats,
         dailyRevenue,

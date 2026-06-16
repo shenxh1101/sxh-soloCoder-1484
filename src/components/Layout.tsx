@@ -5,6 +5,7 @@ import {
   Wrench,
   Package,
   BarChart3,
+  History,
 } from 'lucide-react';
 
 interface NavItem {
@@ -17,6 +18,7 @@ const navItems: NavItem[] = [
   { path: '/dashboard', label: '仪表盘', icon: <LayoutDashboard size={20} /> },
   { path: '/repairs', label: '维修记录', icon: <Wrench size={20} /> },
   { path: '/inventory', label: '配件库存', icon: <Package size={20} /> },
+  { path: '/stock-logs', label: '库存流水', icon: <History size={20} /> },
   { path: '/reports', label: '统计报表', icon: <BarChart3 size={20} /> },
 ];
 

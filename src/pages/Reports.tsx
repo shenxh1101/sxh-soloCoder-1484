@@ -11,21 +11,38 @@ import {
   Line,
   Legend,
 } from 'recharts';
-import { TrendingUp, DollarSign, Package, Wrench } from 'lucide-react';
+import { TrendingUp, DollarSign, Package, Wrench, X, CheckCircle, Clock } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
+import { formatDate, formatMoney } from '@/utils/format';
+import type { PartUsageDetail } from '@/types';
 
 type TabKey = 'fault' | 'parts' | 'revenue';
 
+interface SelectedPart {
+  partId: string;
+  name: string;
+  spec: string;
+}
+
 export default function Reports() {
+  const navigate = useNavigate();
   const getMonthlyStats = useStore((s) => s.getMonthlyStats);
+  const getPartUsageDetails = useStore((s) => s.getPartUsageDetails);
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [activeTab, setActiveTab] = useState<TabKey>('fault');
+  const [selectedPart, setSelectedPart] = useState<SelectedPart | null>(null);
 
   const stats = useMemo(() => getMonthlyStats(year, month), [year, month, getMonthlyStats]);
+
+  const partUsageDetails = useMemo<PartUsageDetail[]>(() => {
+    if (!selectedPart) return [];
+    return getPartUsageDetails(selectedPart.partId, year, month);
+  }, [selectedPart, year, month, getPartUsageDetails]);
 
   const years = useMemo(() => {
     const current = new Date().getFullYear();
@@ -144,53 +161,130 @@ export default function Reports() {
         )}
 
         {activeTab === 'parts' && (
-          <div className="rounded-lg bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-lg font-semibold text-gray-900">
-              {year}年{month}月 配件使用排行
-            </h2>
-            {stats.partUsageStats.length === 0 ? (
-              <div className="flex h-80 items-center justify-center text-gray-400">
-                暂无数据
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b bg-gray-50">
-                      <th className="px-4 py-3 font-medium text-gray-500">排名</th>
-                      <th className="px-4 py-3 font-medium text-gray-500">配件名称</th>
-                      <th className="px-4 py-3 font-medium text-gray-500 text-right">使用数量</th>
-                      <th className="px-4 py-3 font-medium text-gray-500 text-right">消耗金额</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stats.partUsageStats.map((item, index) => (
-                      <tr key={item.name} className="border-b last:border-0 hover:bg-gray-50">
-                        <td className="px-4 py-3">
-                          <span
-                            className={cn(
-                              'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold',
-                              index === 0 && 'bg-yellow-100 text-yellow-700',
-                              index === 1 && 'bg-gray-200 text-gray-700',
-                              index === 2 && 'bg-orange-100 text-orange-700',
-                              index > 2 && 'bg-gray-100 text-gray-500'
-                            )}
-                          >
-                            {index + 1}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-gray-900">{item.name}</td>
-                        <td className="px-4 py-3 text-right text-gray-700">{item.quantity}</td>
-                        <td className="px-4 py-3 text-right font-medium text-primary">
-                          ¥{item.amount.toFixed(2)}
-                        </td>
+          <>
+            <div className="rounded-lg bg-white p-6 shadow-sm">
+              <h2 className="mb-4 text-lg font-semibold text-gray-900">
+                {year}年{month}月 配件使用排行
+              </h2>
+              {stats.partUsageStats.length === 0 ? (
+                <div className="flex h-80 items-center justify-center text-gray-400">
+                  暂无数据
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b bg-gray-50">
+                        <th className="px-4 py-3 font-medium text-gray-500">排名</th>
+                        <th className="px-4 py-3 font-medium text-gray-500">配件名称（规格）</th>
+                        <th className="px-4 py-3 font-medium text-gray-500 text-right">使用数量</th>
+                        <th className="px-4 py-3 font-medium text-gray-500 text-right">消耗金额</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {stats.partUsageStats.map((item, index) => (
+                        <tr
+                          key={item.partId}
+                          onClick={() =>
+                            setSelectedPart({
+                              partId: item.partId,
+                              name: item.name,
+                              spec: item.spec,
+                            })
+                          }
+                          className="border-b last:border-0 cursor-pointer hover:bg-blue-50 transition-colors"
+                        >
+                          <td className="px-4 py-3">
+                            <span
+                              className={cn(
+                                'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold',
+                                index === 0 && 'bg-yellow-100 text-yellow-700',
+                                index === 1 && 'bg-gray-200 text-gray-700',
+                                index === 2 && 'bg-orange-100 text-orange-700',
+                                index > 2 && 'bg-gray-100 text-gray-500'
+                              )}
+                            >
+                              {index + 1}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-medium text-gray-900">
+                            {item.name} {item.spec}
+                          </td>
+                          <td className="px-4 py-3 text-right text-gray-700">{item.quantity}</td>
+                          <td className="px-4 py-3 text-right font-medium text-primary">
+                            ¥{item.amount.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {selectedPart && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="w-full max-w-3xl rounded-lg bg-white shadow-xl max-h-[80vh] flex flex-col">
+                  <div className="flex items-center justify-between border-b px-6 py-4">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        {selectedPart.name} {selectedPart.spec}
+                      </h3>
+                      <p className="text-sm text-gray-500 mt-1">
+                        {year}年{month}月 使用明细
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setSelectedPart(null)}
+                      className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+                  <div className="px-6 py-4 overflow-auto flex-1">
+                    {partUsageDetails.length === 0 ? (
+                      <div className="flex h-40 items-center justify-center text-gray-400">
+                        暂无使用记录
+                      </div>
+                    ) : (
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr className="border-b bg-gray-50">
+                            <th className="px-4 py-3 font-medium text-gray-500">车牌</th>
+                            <th className="px-4 py-3 font-medium text-gray-500">维修日期</th>
+                            <th className="px-4 py-3 font-medium text-gray-500 text-right">数量</th>
+                            <th className="px-4 py-3 font-medium text-gray-500 text-right">金额</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {partUsageDetails.map((detail) => (
+                            <tr
+                              key={detail.repairOrderId}
+                              onClick={() => navigate(`/repairs/${detail.repairOrderId}`)}
+                              className="border-b last:border-0 cursor-pointer hover:bg-blue-50 transition-colors"
+                            >
+                              <td className="px-4 py-3 font-medium text-primary">
+                                {detail.plateNumber}
+                              </td>
+                              <td className="px-4 py-3 text-gray-700">
+                                {formatDate(detail.repairDate)}
+                              </td>
+                              <td className="px-4 py-3 text-right text-gray-700">
+                                {detail.quantity}
+                              </td>
+                              <td className="px-4 py-3 text-right font-medium text-gray-900">
+                                ¥{formatMoney(detail.amount)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
-          </div>
+          </>
         )}
 
         {activeTab === 'revenue' && (
@@ -231,6 +325,35 @@ export default function Reports() {
                     <p className="text-sm text-gray-500">毛利润</p>
                     <p className="mt-1 text-2xl font-bold text-success">
                       ¥{stats.grossProfit.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-lg bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-full bg-green-100 p-3 text-green-600">
+                    <CheckCircle size={24} />
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-500">已收款金额</p>
+                    <p className="mt-1 text-2xl font-bold text-green-600">
+                      ¥{stats.paidRevenue.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-full bg-orange-100 p-3 text-orange-600">
+                    <Clock size={24} />
+                  </div>
+                  <div>
+                    <p className="text-sm text-gray-500">待收款金额</p>
+                    <p className="mt-1 text-2xl font-bold text-orange-600">
+                      ¥{stats.unpaidRevenue.toFixed(2)}
                     </p>
                   </div>
                 </div>

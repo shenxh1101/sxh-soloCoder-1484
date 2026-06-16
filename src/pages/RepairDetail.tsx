@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
+import RepairReceipt from '@/components/RepairReceipt';
 
 export default function RepairDetail() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { repairOrders } = useStore();
+  const { repairOrders, updateRepairOrderStatus } = useStore();
 
   const order = useMemo(() => {
     return repairOrders.find((o) => o.id === id);
@@ -15,6 +16,13 @@ export default function RepairDetail() {
 
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleString('zh-CN');
+  };
+
+  const handleMarkPaid = () => {
+    if (!order) return;
+    if (window.confirm('确定要标记为已收款吗？')) {
+      updateRepairOrderStatus(order.id, '已完成');
+    }
   };
 
   if (!order) {
@@ -40,8 +48,8 @@ export default function RepairDetail() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-4xl mx-auto print:max-w-none print:p-0 print:bg-white">
-        <div className="flex items-center justify-between mb-6 print:hidden">
+      <div className="max-w-4xl mx-auto">
+        <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate('/repairs')}
             className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"
@@ -49,16 +57,18 @@ export default function RepairDetail() {
             <ArrowLeft className="w-5 h-5" />
             返回列表
           </button>
-          <button
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <Printer className="w-4 h-4" />
-            打印修车单
-          </button>
+          {order.status === '待付款' && (
+            <button
+              onClick={handleMarkPaid}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+            >
+              <CheckCircle className="w-4 h-4" />
+              标记为已收款
+            </button>
+          )}
         </div>
 
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 print:shadow-none print:border-none print:p-6">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 mb-6">
           <div className="text-center mb-8 pb-6 border-b border-gray-200">
             <h1 className="text-2xl font-bold text-gray-900 mb-2">维修单</h1>
             <p className="text-sm text-gray-500">单号: {order.id}</p>
@@ -77,6 +87,14 @@ export default function RepairDetail() {
                 {order.ownerPhone}
               </span>
             </div>
+            {order.ownerName && (
+              <div>
+                <span className="text-sm text-gray-500">车主姓名:</span>
+                <span className="ml-2 text-base font-medium text-gray-900">
+                  {order.ownerName}
+                </span>
+              </div>
+            )}
             <div>
               <span className="text-sm text-gray-500">故障类型:</span>
               <span className="ml-2 text-base font-medium text-gray-900">
@@ -104,6 +122,14 @@ export default function RepairDetail() {
                 </span>
               </span>
             </div>
+            {order.status === '已完成' && order.paidAt && (
+              <div>
+                <span className="text-sm text-gray-500">收款时间:</span>
+                <span className="ml-2 text-base font-medium text-gray-900">
+                  {formatDate(order.paidAt)}
+                </span>
+              </div>
+            )}
             <div>
               <span className="text-sm text-gray-500">创建时间:</span>
               <span className="ml-2 text-base font-medium text-gray-900">
@@ -140,6 +166,9 @@ export default function RepairDetail() {
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600">
                       规格
                     </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600">
+                      单位
+                    </th>
                     <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600">
                       数量
                     </th>
@@ -162,6 +191,9 @@ export default function RepairDetail() {
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-600">
                         {item.partSpec}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-600">
+                        {item.partUnit || '-'}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900 text-right">
                         {item.quantity}
@@ -203,6 +235,13 @@ export default function RepairDetail() {
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            修车单据
+          </h3>
+          <RepairReceipt repairOrder={order} />
         </div>
       </div>
     </div>

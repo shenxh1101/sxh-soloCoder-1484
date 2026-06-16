@@ -14,6 +14,8 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
     return repairOrder.items.reduce((sum, item) => sum + item.subtotal, 0);
   }, [repairOrder.items]);
 
+  const isPaid = repairOrder.status === '已完成';
+
   return (
     <>
       <div className="text-center border-b border-gray-400 pb-3 mb-4">
@@ -75,7 +77,7 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
                   <td className="border border-gray-400 px-1 py-1 text-center">{index + 1}</td>
                   <td className="border border-gray-400 px-1 py-1">{item.partName}</td>
                   <td className="border border-gray-400 px-1 py-1">{item.partSpec}</td>
-                  <td className="border border-gray-400 px-1 py-1 text-center">-</td>
+                  <td className="border border-gray-400 px-1 py-1 text-center">{item.partUnit || '-'}</td>
                   <td className="border border-gray-400 px-1 py-1 text-center">{item.quantity}</td>
                   <td className="border border-gray-400 px-1 py-1 text-right">{formatMoney(item.unitPrice)}</td>
                   <td className="border border-gray-400 px-1 py-1 text-right">{formatMoney(item.subtotal)}</td>
@@ -126,6 +128,22 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
               <td className="border border-gray-400 px-2 py-1 font-medium">大写金额</td>
               <td className="border border-gray-400 px-2 py-1" colSpan={3}>
                 {numberToChinese(repairOrder.totalAmount)}
+              </td>
+            </tr>
+            <tr>
+              <td className="border border-gray-400 px-2 py-1 font-medium">付款状态</td>
+              <td
+                className="border border-gray-400 px-2 py-1 font-medium"
+                colSpan={3}
+              >
+                <span className={isPaid ? 'text-green-600' : 'text-orange-600'}>
+                  {isPaid ? '已收款' : '待付款'}
+                </span>
+                {isPaid && repairOrder.paidAt && (
+                  <span className="ml-4 text-gray-600 font-normal">
+                    收款时间：{formatDate(repairOrder.paidAt, true)}
+                  </span>
+                )}
               </td>
             </tr>
           </tbody>

@@ -26,6 +26,7 @@ interface PartLine {
   partId: string;
   partName: string;
   partSpec: string;
+  partUnit: string;
   quantity: number;
   unitPrice: number;
   subtotal: number;
@@ -86,6 +87,7 @@ export default function RepairNew() {
         partId: '',
         partName: '',
         partSpec: '',
+        partUnit: '',
         quantity: 1,
         unitPrice: 0,
         subtotal: 0,
@@ -115,6 +117,7 @@ export default function RepairNew() {
               partId: part.id,
               partName: part.name,
               partSpec: part.spec,
+              partUnit: part.unit,
               unitPrice: part.salePrice,
               subtotal: qty * part.salePrice,
             };
@@ -137,10 +140,45 @@ export default function RepairNew() {
     return part ? part.stock : 0;
   };
 
+  const getPartTotalQuantity = (partId: string) => {
+    return partLines
+      .filter((l) => l.partId === partId)
+      .reduce((sum, l) => sum + l.quantity, 0);
+  };
+
   const isStockInsufficient = (line: PartLine) => {
     if (!line.partId) return false;
     const stock = getPartStock(line.partId);
-    return line.quantity > stock;
+    const totalQty = getPartTotalQuantity(line.partId);
+    return totalQty > stock;
+  };
+
+  const hasDuplicateParts = () => {
+    const partIdSet = new Set<string>();
+    for (const line of partLines) {
+      if (!line.partId) continue;
+      if (partIdSet.has(line.partId)) {
+        return true;
+      }
+      partIdSet.add(line.partId);
+    }
+    return false;
+  };
+
+  const getDuplicatePartNames = () => {
+    const partIdCount = new Map<string, number>();
+    partLines.forEach((line) => {
+      if (!line.partId) return;
+      partIdCount.set(line.partId, (partIdCount.get(line.partId) || 0) + 1);
+    });
+    const duplicates: string[] = [];
+    partIdCount.forEach((count, partId) => {
+      if (count > 1) {
+        const part = parts.find((p) => p.id === partId);
+        if (part) duplicates.push(part.name);
+      }
+    });
+    return duplicates;
   };
 
   const handleSubmit = () => {
@@ -164,6 +202,13 @@ export default function RepairNew() {
       alert('存在库存不足的配件，请调整数量');
       return;
     }
+    if (hasDuplicateParts()) {
+      const duplicateNames = getDuplicatePartNames();
+      const confirmed = window.confirm(
+        `警告：以下配件被多次选择：${duplicateNames.join('、')}。是否继续保存？`
+      );
+      if (!confirmed) return;
+    }
 
     const orderId = generateId();
     const now = new Date().toISOString();
@@ -174,6 +219,7 @@ export default function RepairNew() {
       partId: line.partId,
       partName: line.partName,
       partSpec: line.partSpec,
+      partUnit: line.partUnit,
       quantity: line.quantity,
       unitPrice: line.unitPrice,
       subtotal: line.subtotal,
@@ -184,6 +230,7 @@ export default function RepairNew() {
       vehicleId: '',
       plateNumber: plateNumber.trim(),
       ownerPhone: ownerPhone.trim(),
+      ownerName: ownerName.trim() || undefined,
       faultDescription,
       faultType,
       laborFee: Number(laborFee || 0),
@@ -354,6 +401,9 @@ export default function RepairNew() {
                         规格
                       </th>
                       <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
+                        单位
+                      </th>
+                      <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
                         库存
                       </th>
                       <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
@@ -389,6 +439,9 @@ export default function RepairNew() {
                         </td>
                         <td className="px-3 py-2.5 text-sm text-gray-600">
                           {line.partSpec || '-'}
+                        </td>
+                        <td className="px-3 py-2.5 text-sm text-gray-600">
+                          {line.partUnit || '-'}
                         </td>
                         <td className="px-3 py-2.5 text-sm">
                           {line.partId ? (
