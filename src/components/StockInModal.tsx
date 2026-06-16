@@ -18,12 +18,18 @@ export default function StockInModal({ open, onClose, part }: StockInModalProps)
   const [quantity, setQuantity] = useState<number>(1);
   const [reason, setReason] = useState<string>(REASON_OPTIONS[0]);
   const [error, setError] = useState<string>('');
+  const [supplier, setSupplier] = useState<string>('');
+  const [purchaseOrderNo, setPurchaseOrderNo] = useState<string>('');
+  const [purchasePrice, setPurchasePrice] = useState<number | ''>('');
 
   useEffect(() => {
     if (open) {
       setQuantity(1);
       setReason(REASON_OPTIONS[0]);
       setError('');
+      setSupplier('');
+      setPurchaseOrderNo('');
+      setPurchasePrice('');
     }
   }, [open]);
 
@@ -36,7 +42,13 @@ export default function StockInModal({ open, onClose, part }: StockInModalProps)
       return;
     }
 
-    stockIn(part.id, quantity, reason);
+    const extra = reason === '采购入库' ? {
+      supplier: supplier || undefined,
+      purchaseOrderNo: purchaseOrderNo || undefined,
+      purchasePrice: purchasePrice !== '' ? Number(purchasePrice) : undefined,
+    } : undefined;
+
+    stockIn(part.id, quantity, reason, extra);
     onClose();
   };
 
@@ -108,6 +120,52 @@ export default function StockInModal({ open, onClose, part }: StockInModalProps)
               ))}
             </select>
           </div>
+
+          {reason === '采购入库' && (
+            <div className="space-y-4 rounded-md bg-blue-50 p-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  供应商
+                </label>
+                <input
+                  type="text"
+                  value={supplier}
+                  onChange={(e) => setSupplier(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  placeholder="请输入供应商名称（选填）"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  进货单号
+                </label>
+                <input
+                  type="text"
+                  value={purchaseOrderNo}
+                  onChange={(e) => setPurchaseOrderNo(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  placeholder="请输入进货单号（选填）"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  进货单价 (元)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={purchasePrice}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPurchasePrice(val === '' ? '' : Number(val));
+                  }}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  placeholder="请输入进货单价（选填）"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <button

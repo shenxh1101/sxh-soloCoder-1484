@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Search, Plus, Package, ArrowDownToLine, Pencil, AlertTriangle } from 'lucide-react';
+import { Search, Plus, Package, ArrowDownToLine, Pencil, AlertTriangle, Eye } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { Part } from '@/types';
 import { cn } from '@/lib/utils';
 import PartFormModal from '@/components/PartFormModal';
 import StockInModal from '@/components/StockInModal';
+import PartDetailModal from '@/components/PartDetailModal';
 import Empty from '@/components/Empty';
 
 export default function Inventory() {
@@ -14,8 +15,10 @@ export default function Inventory() {
   const [selectedCategory, setSelectedCategory] = useState('全部分类');
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [stockInModalOpen, setStockInModalOpen] = useState(false);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [editingPart, setEditingPart] = useState<Part | null>(null);
   const [stockInPart, setStockInPart] = useState<Part | null>(null);
+  const [detailPart, setDetailPart] = useState<Part | null>(null);
 
   const categories = useMemo(() => {
     const set = new Set(parts.map((p) => p.category));
@@ -44,6 +47,11 @@ export default function Inventory() {
   const handleStockIn = (part: Part) => {
     setStockInPart(part);
     setStockInModalOpen(true);
+  };
+
+  const handleDetail = (part: Part) => {
+    setDetailPart(part);
+    setDetailModalOpen(true);
   };
 
   const getStockProgress = (stock: number, minStock: number) => {
@@ -183,6 +191,13 @@ export default function Inventory() {
 
                   <div className="flex gap-2 border-t px-4 py-3">
                     <button
+                      onClick={() => handleDetail(part)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                    >
+                      <Eye size={16} />
+                      详情
+                    </button>
+                    <button
                       onClick={() => handleStockIn(part)}
                       className="flex flex-1 items-center justify-center gap-1 rounded-md border border-success bg-success/5 px-3 py-1.5 text-sm font-medium text-success hover:bg-success/10"
                     >
@@ -213,6 +228,11 @@ export default function Inventory() {
         open={stockInModalOpen}
         onClose={() => setStockInModalOpen(false)}
         part={stockInPart}
+      />
+      <PartDetailModal
+        open={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        part={detailPart}
       />
     </div>
   );

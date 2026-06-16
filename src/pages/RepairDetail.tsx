@@ -1,21 +1,78 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle, Edit2, Trash2, Printer, X, Save } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
-import RepairReceipt from '@/components/RepairReceipt';
+import { formatDate } from '@/utils/format';
+import type { RepairItem } from '@/types';
+
+const FAULT_TYPES = [
+  '刹车系统',
+  '发动机',
+  '保养',
+  '轮胎',
+  '电气',
+  '空调',
+  '其他',
+];
 
 export default function RepairDetail() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { repairOrders, updateRepairOrderStatus } = useStore();
+  const { repairOrders, updateRepairOrderStatus, voidRepairOrder, updateRepairOrder } = useStore();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [showVoidDialog, setShowVoidDialog] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+
+  const [editFaultType, setEditFaultType] = useState('');
+  const [editFaultDescription, setEditFaultDescription] = useState('');
+  const [editLaborFee, setEditLaborFee] = useState(0);
+  const [editItems, setEditItems] = useState<RepairItem[]>([]);
 
   const order = useMemo(() => {
     return repairOrders.find((o) => o.id === id);
   }, [repairOrders, id]);
 
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleString('zh-CN');
+  const isVoided = order?.status === '已作废';
+
+  const startEditing = () => {
+    if (!order || isVoided) return;
+    setEditFaultType(order.faultType);
+    setEditFaultDescription(order.faultDescription);
+    setEditLaborFee(order.laborFee);
+    setEditItems(order.items.map((item) => ({ ...item })));
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+    setEditFaultType('');
+    setEditFaultDescription('');
+    setEditLaborFee(0);
+    setEditItems([]);
+  };
+
+  const updateEditItem = (itemId: string, field: 'quantity' | 'unitPrice', value: number) => {
+    setEditItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const newItem = { ...item, [field]: value };
+        newItem.subtotal = newItem.quantity * newItem.unitPrice;
+        return newItem;
+      })
+    );
+  };
+
+  const saveEditing = () => {
+    if (!order) return;
+    updateRepairOrder(order.id, {
+      items: editItems,
+      laborFee: editLaborFee,
+      faultDescription: editFaultDescription,
+      faultType: editFaultType,
+    });
+    setIsEditing(false);
   };
 
   const handleMarkPaid = () => {
@@ -24,6 +81,30 @@ export default function RepairDetail() {
       updateRepairOrderStatus(order.id, '已完成');
     }
   };
+
+  const handleVoid = () => {
+    if (!order || !voidReason.trim()) return;
+    if (window.confirm('确定要作废该维修单吗？此操作不可撤销。')) {
+      voidRepairOrder(order.id, voidReason.trim());
+      setShowVoidDialog(false);
+      setVoidReason('');
+    }
+  };
+
+  const handlePrint = () => {
+    if (!order) return;
+    window.open(`/print/${order.id}`, '_blank');
+  };
+
+  const partsTotal = useMemo(() => {
+    if (isEditing) {
+      return editItems.reduce((sum, item) => sum + item.subtotal, 0);
+    }
+    return order?.items.reduce((sum, item) => sum + item.subtotal, 0) || 0;
+  }, [order, isEditing, editItems]);
+
+  const currentLaborFee = isEditing ? editLaborFee : order?.laborFee || 0;
+  const totalAmount = partsTotal + currentLaborFee;
 
   if (!order) {
     return (
@@ -44,11 +125,26 @@ export default function RepairDetail() {
     );
   }
 
-  const partsTotal = order.items.reduce((sum, item) => sum + item.subtotal, 0);
-
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-4xl mx-auto">
+        {isVoided && (
+          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
+            <div className="flex items-start gap-3">
+              <Trash2 className="h-5 w-5 text-red-600 mt-0.5 flex-shrink-0" />
+              <div className="flex-1">
+                <h3 className="text-sm font-semibold text-red-800">该维修单已作废</h3>
+                {order.voidReason && (
+                  <p className="mt-1 text-sm text-red-700">作废原因：{order.voidReason}</p>
+                )}
+                {order.voidedAt && (
+                  <p className="mt-1 text-sm text-red-600">作废时间：{formatDate(order.voidedAt, true)}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={() => navigate('/repairs')}
@@ -57,15 +153,42 @@ export default function RepairDetail() {
             <ArrowLeft className="w-5 h-5" />
             返回列表
           </button>
-          {order.status === '待付款' && (
+          <div className="flex items-center gap-2">
             <button
-              onClick={handleMarkPaid}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
             >
-              <CheckCircle className="w-4 h-4" />
-              标记为已收款
+              <Printer className="w-4 h-4" />
+              打印维修单
             </button>
-          )}
+            {!isVoided && !isEditing && (
+              <>
+                <button
+                  onClick={startEditing}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  <Edit2 className="w-4 h-4" />
+                  编辑维修单
+                </button>
+                {order.status === '待付款' && (
+                  <button
+                    onClick={handleMarkPaid}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                  >
+                    <CheckCircle className="w-4 h-4" />
+                    标记为已收款
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowVoidDialog(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  作废
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 mb-6">
@@ -97,14 +220,29 @@ export default function RepairDetail() {
             )}
             <div>
               <span className="text-sm text-gray-500">故障类型:</span>
-              <span className="ml-2 text-base font-medium text-gray-900">
-                {order.faultType}
-              </span>
+              {isEditing ? (
+                <select
+                  value={editFaultType}
+                  onChange={(e) => setEditFaultType(e.target.value)}
+                  className="ml-2 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
+                >
+                  <option value="">请选择故障类型</option>
+                  {FAULT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="ml-2 text-base font-medium text-gray-900">
+                  {order.faultType}
+                </span>
+              )}
             </div>
             <div>
               <span className="text-sm text-gray-500">维修日期:</span>
               <span className="ml-2 text-base font-medium text-gray-900">
-                {formatDate(order.repairDate)}
+                {formatDate(order.repairDate, true)}
               </span>
             </div>
             <div>
@@ -115,6 +253,8 @@ export default function RepairDetail() {
                     'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
                     order.status === '已完成'
                       ? 'bg-green-100 text-green-800'
+                      : order.status === '已作废'
+                      ? 'bg-red-100 text-red-800'
                       : 'bg-orange-100 text-orange-800'
                   )}
                 >
@@ -126,28 +266,36 @@ export default function RepairDetail() {
               <div>
                 <span className="text-sm text-gray-500">收款时间:</span>
                 <span className="ml-2 text-base font-medium text-gray-900">
-                  {formatDate(order.paidAt)}
+                  {formatDate(order.paidAt, true)}
                 </span>
               </div>
             )}
             <div>
               <span className="text-sm text-gray-500">创建时间:</span>
               <span className="ml-2 text-base font-medium text-gray-900">
-                {formatDate(order.createdAt)}
+                {formatDate(order.createdAt, true)}
               </span>
             </div>
           </div>
 
-          {order.faultDescription && (
-            <div className="mb-8">
-              <h3 className="text-sm font-medium text-gray-500 mb-2">
-                故障描述
-              </h3>
+          <div className="mb-8">
+            <h3 className="text-sm font-medium text-gray-500 mb-2">
+              故障描述
+            </h3>
+            {isEditing ? (
+              <textarea
+                value={editFaultDescription}
+                onChange={(e) => setEditFaultDescription(e.target.value)}
+                rows={3}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                placeholder="请描述故障现象"
+              />
+            ) : (
               <div className="p-4 bg-gray-50 rounded-lg text-gray-900">
-                {order.faultDescription}
+                {order.faultDescription || '-'}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="mb-8">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">
@@ -181,7 +329,7 @@ export default function RepairDetail() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                  {order.items.map((item, index) => (
+                  {(isEditing ? editItems : order.items).map((item, index) => (
                     <tr key={item.id}>
                       <td className="px-4 py-3 text-sm text-gray-900">
                         {index + 1}
@@ -196,10 +344,35 @@ export default function RepairDetail() {
                         {item.partUnit || '-'}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900 text-right">
-                        {item.quantity}
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.quantity}
+                            onChange={(e) =>
+                              updateEditItem(item.id, 'quantity', Number(e.target.value))
+                            }
+                            className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-right"
+                          />
+                        ) : (
+                          item.quantity
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900 text-right">
-                        ¥{item.unitPrice.toFixed(2)}
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitPrice}
+                            onChange={(e) =>
+                              updateEditItem(item.id, 'unitPrice', Number(e.target.value))
+                            }
+                            className="w-24 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-right"
+                          />
+                        ) : (
+                          `¥${item.unitPrice.toFixed(2)}`
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm font-medium text-gray-900 text-right">
                         ¥{item.subtotal.toFixed(2)}
@@ -219,30 +392,102 @@ export default function RepairDetail() {
                   ¥{partsTotal.toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 text-sm">
+              <div className="flex justify-between py-1.5 text-sm items-center">
                 <span className="text-gray-500">工时费:</span>
-                <span className="font-medium text-gray-900">
-                  ¥{order.laborFee.toFixed(2)}
-                </span>
+                {isEditing ? (
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={editLaborFee}
+                    onChange={(e) => setEditLaborFee(Number(e.target.value))}
+                    className="w-32 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-right"
+                  />
+                ) : (
+                  <span className="font-medium text-gray-900">
+                    ¥{order.laborFee.toFixed(2)}
+                  </span>
+                )}
               </div>
               <div className="flex justify-between py-3 border-t border-gray-200 mt-2">
                 <span className="text-base font-medium text-gray-900">
                   总金额:
                 </span>
                 <span className="text-xl font-bold text-gray-900">
-                  ¥{order.totalAmount.toFixed(2)}
+                  ¥{totalAmount.toFixed(2)}
                 </span>
               </div>
             </div>
           </div>
+
+          {isEditing && (
+            <div className="flex justify-end gap-3 pt-6 mt-6 border-t border-gray-200">
+              <button
+                onClick={cancelEditing}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+              >
+                <X className="w-4 h-4" />
+                取消编辑
+              </button>
+              <button
+                onClick={saveEditing}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+              >
+                <Save className="w-4 h-4" />
+                保存修改
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            修车单据
-          </h3>
-          <RepairReceipt repairOrder={order} />
-        </div>
+        {showVoidDialog && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b px-6 py-4">
+                <h3 className="text-lg font-semibold text-gray-900">作废维修单</h3>
+                <button
+                  onClick={() => {
+                    setShowVoidDialog(false);
+                    setVoidReason('');
+                  }}
+                  className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="px-6 py-4">
+                <p className="text-sm text-gray-600 mb-4">
+                  作废后将恢复配件库存，此操作不可撤销。请输入作废原因：
+                </p>
+                <textarea
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  rows={3}
+                  placeholder="请输入作废原因"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
+                />
+              </div>
+              <div className="flex justify-end gap-3 border-t px-6 py-4">
+                <button
+                  onClick={() => {
+                    setShowVoidDialog(false);
+                    setVoidReason('');
+                  }}
+                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleVoid}
+                  disabled={!voidReason.trim()}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:bg-red-300 disabled:cursor-not-allowed"
+                >
+                  确认作废
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

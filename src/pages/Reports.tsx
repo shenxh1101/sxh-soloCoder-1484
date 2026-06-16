@@ -44,6 +44,12 @@ export default function Reports() {
     return getPartUsageDetails(selectedPart.partId, year, month);
   }, [selectedPart, year, month, getPartUsageDetails]);
 
+  const partUsageSummary = useMemo(() => {
+    const totalQuantity = partUsageDetails.reduce((sum, d) => sum + d.quantity, 0);
+    const totalAmount = partUsageDetails.reduce((sum, d) => sum + d.amount, 0);
+    return { totalQuantity, totalAmount };
+  }, [partUsageDetails]);
+
   const years = useMemo(() => {
     const current = new Date().getFullYear();
     return Array.from({ length: 5 }, (_, i) => current - i);
@@ -278,6 +284,19 @@ export default function Reports() {
                             </tr>
                           ))}
                         </tbody>
+                        <tfoot>
+                          <tr className="bg-gray-50 font-semibold">
+                            <td className="px-4 py-3 text-gray-900" colSpan={2}>
+                              本月合计
+                            </td>
+                            <td className="px-4 py-3 text-right text-gray-900">
+                              {partUsageSummary.totalQuantity}
+                            </td>
+                            <td className="px-4 py-3 text-right text-primary">
+                              ¥{formatMoney(partUsageSummary.totalAmount)}
+                            </td>
+                          </tr>
+                        </tfoot>
                       </table>
                     )}
                   </div>

@@ -7,11 +7,14 @@ import RepairDetail from "@/pages/RepairDetail";
 import Inventory from "@/pages/Inventory";
 import StockLogs from "@/pages/StockLogs";
 import Reports from "@/pages/Reports";
+import PrintReceipt from "@/pages/PrintReceipt";
+import DebtLedger from "@/pages/DebtLedger";
 
 export default function App() {
   return (
     <Router>
       <Routes>
+        <Route path="/print/:id" element={<PrintReceipt />} />
         <Route path="/" element={<Layout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
@@ -21,6 +24,7 @@ export default function App() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="stock-logs" element={<StockLogs />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="debt-ledger" element={<DebtLedger />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Routes>

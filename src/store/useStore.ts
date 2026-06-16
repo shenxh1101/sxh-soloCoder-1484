@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Part, RepairOrder, Vehicle, StockLog, MonthlyStats, PartUsageDetail } from '@/types';
+import { Part, RepairOrder, Vehicle, StockLog, MonthlyStats, PartUsageDetail, PartPurchaseRecord, RepairItem } from '@/types';
 import { mockData } from '@/data/mockData';
 
 interface AppState {
@@ -8,15 +8,28 @@ interface AppState {
   vehicles: Vehicle[];
   stockLogs: StockLog[];
   addRepairOrder: (order: RepairOrder) => void;
+  updateRepairOrder: (orderId: string, updates: {
+    items?: RepairItem[];
+    laborFee?: number;
+    faultDescription?: string;
+    faultType?: string;
+  }) => void;
+  voidRepairOrder: (orderId: string, reason: string) => void;
   updateRepairOrderStatus: (orderId: string, status: '已完成' | '待付款') => void;
   addPart: (part: Part) => void;
   updatePart: (part: Part) => void;
-  stockIn: (partId: string, quantity: number, reason: string) => void;
+  stockIn: (partId: string, quantity: number, reason: string, extra?: {
+    supplier?: string;
+    purchaseOrderNo?: string;
+    purchasePrice?: number;
+  }) => void;
   getVehicleByPlate: (plate: string) => Vehicle | undefined;
   getRepairOrdersByPlate: (plate: string) => RepairOrder[];
   getLowStockParts: () => Part[];
   getMonthlyStats: (year: number, month: number) => MonthlyStats;
   getPartUsageDetails: (partId: string, year: number, month: number) => PartUsageDetail[];
+  getPartPurchaseRecords: (partId: string) => PartPurchaseRecord[];
+  getUnpaidOrders: (filters?: { plateNumber?: string; ownerName?: string; month?: string }) => RepairOrder[];
 }
 
 const STORAGE_KEY = 'repair-shop-data';
@@ -135,6 +148,163 @@ export const useStore = create<AppState>((set, get) => {
       saveToStorage(get());
     },
 
+    updateRepairOrder: (orderId, updates) => {
+      const { repairOrders, parts, stockLogs } = get();
+      const order = repairOrders.find((o) => o.id === orderId);
+      if (!order || order.status === '已作废') return;
+
+      const oldPartQtyMap = new Map<string, number>();
+      order.items.forEach((item) => {
+        const current = oldPartQtyMap.get(item.partId) || 0;
+        oldPartQtyMap.set(item.partId, current + item.quantity);
+      });
+
+      let newItems = order.items;
+      let newLaborFee = order.laborFee;
+      let newFaultDescription = order.faultDescription;
+      let newFaultType = order.faultType;
+
+      if (updates.items !== undefined) newItems = updates.items;
+      if (updates.laborFee !== undefined) newLaborFee = updates.laborFee;
+      if (updates.faultDescription !== undefined) newFaultDescription = updates.faultDescription;
+      if (updates.faultType !== undefined) newFaultType = updates.faultType;
+
+      const newPartQtyMap = new Map<string, number>();
+      newItems.forEach((item) => {
+        const current = newPartQtyMap.get(item.partId) || 0;
+        newPartQtyMap.set(item.partId, current + item.quantity);
+      });
+
+      const allPartIds = new Set([...oldPartQtyMap.keys(), ...newPartQtyMap.keys()]);
+      const deltaMap = new Map<string, number>();
+      allPartIds.forEach((partId) => {
+        const oldQty = oldPartQtyMap.get(partId) || 0;
+        const newQty = newPartQtyMap.get(partId) || 0;
+        const delta = newQty - oldQty;
+        if (delta !== 0) deltaMap.set(partId, delta);
+      });
+
+      const updatedParts = parts.map((part) => {
+        const delta = deltaMap.get(part.id);
+        if (delta !== undefined) {
+          return {
+            ...part,
+            stock: Math.max(0, part.stock - delta),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return part;
+      });
+
+      const adjustmentLogs: StockLog[] = [];
+      deltaMap.forEach((delta, partId) => {
+        const part = parts.find((p) => p.id === partId);
+        if (delta > 0) {
+          adjustmentLogs.push({
+            id: generateId(),
+            partId,
+            partName: part?.name,
+            partSpec: part?.spec,
+            type: '出库',
+            quantity: delta,
+            reason: '维修单修改-补扣',
+            relatedOrderId: orderId,
+            relatedPlateNumber: order.plateNumber,
+            createdAt: new Date().toISOString(),
+          });
+        } else if (delta < 0) {
+          adjustmentLogs.push({
+            id: generateId(),
+            partId,
+            partName: part?.name,
+            partSpec: part?.spec,
+            type: '入库',
+            quantity: Math.abs(delta),
+            reason: '维修单修改-冲正',
+            relatedOrderId: orderId,
+            relatedPlateNumber: order.plateNumber,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      });
+
+      const partsTotal = newItems.reduce((sum, item) => sum + item.subtotal, 0);
+      const newTotalAmount = partsTotal + newLaborFee;
+
+      const updatedOrder: RepairOrder = {
+        ...order,
+        items: newItems,
+        laborFee: newLaborFee,
+        faultDescription: newFaultDescription,
+        faultType: newFaultType,
+        totalAmount: newTotalAmount,
+      };
+
+      const newState = {
+        repairOrders: repairOrders.map((o) => (o.id === orderId ? updatedOrder : o)),
+        parts: updatedParts,
+        stockLogs: [...stockLogs, ...adjustmentLogs],
+      };
+      set(newState);
+      saveToStorage(get());
+    },
+
+    voidRepairOrder: (orderId: string, reason: string) => {
+      const { repairOrders, parts, stockLogs } = get();
+      const order = repairOrders.find((o) => o.id === orderId);
+      if (!order || order.status === '已作废') return;
+
+      const partQtyMap = new Map<string, number>();
+      order.items.forEach((item) => {
+        const current = partQtyMap.get(item.partId) || 0;
+        partQtyMap.set(item.partId, current + item.quantity);
+      });
+
+      const updatedParts = parts.map((part) => {
+        const qty = partQtyMap.get(part.id) || 0;
+        if (qty > 0) {
+          return {
+            ...part,
+            stock: part.stock + qty,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return part;
+      });
+
+      const reversalLogs: StockLog[] = [];
+      partQtyMap.forEach((qty, partId) => {
+        const part = parts.find((p) => p.id === partId);
+        reversalLogs.push({
+          id: generateId(),
+          partId,
+          partName: part?.name,
+          partSpec: part?.spec,
+          type: '入库',
+          quantity: qty,
+          reason: `维修单作废冲正: ${reason}`,
+          relatedOrderId: orderId,
+          relatedPlateNumber: order.plateNumber,
+          createdAt: new Date().toISOString(),
+        });
+      });
+
+      const voidedOrder: RepairOrder = {
+        ...order,
+        status: '已作废',
+        voidedAt: new Date().toISOString(),
+        voidReason: reason,
+      };
+
+      const newState = {
+        repairOrders: repairOrders.map((o) => (o.id === orderId ? voidedOrder : o)),
+        parts: updatedParts,
+        stockLogs: [...stockLogs, ...reversalLogs],
+      };
+      set(newState);
+      saveToStorage(get());
+    },
+
     updateRepairOrderStatus: (orderId: string, status: '已完成' | '待付款') => {
       const { repairOrders } = get();
       const updatedOrders = repairOrders.map((order) => {
@@ -164,16 +334,19 @@ export const useStore = create<AppState>((set, get) => {
       saveToStorage(get());
     },
 
-    stockIn: (partId: string, quantity: number, reason: string) => {
+    stockIn: (partId: string, quantity: number, reason: string, extra?) => {
       const { parts, stockLogs } = get();
       const part = parts.find((p) => p.id === partId);
       if (!part) return;
 
-      const updatedPart = {
+      let updatedPart = {
         ...part,
         stock: part.stock + quantity,
         updatedAt: new Date().toISOString(),
       };
+      if (extra?.purchasePrice !== undefined) {
+        updatedPart = { ...updatedPart, costPrice: extra.purchasePrice };
+      }
 
       const newLog: StockLog = {
         id: generateId(),
@@ -183,6 +356,9 @@ export const useStore = create<AppState>((set, get) => {
         type: '入库',
         quantity,
         reason,
+        supplier: extra?.supplier,
+        purchaseOrderNo: extra?.purchaseOrderNo,
+        purchasePrice: extra?.purchasePrice,
         createdAt: new Date().toISOString(),
       };
 
@@ -213,23 +389,36 @@ export const useStore = create<AppState>((set, get) => {
 
     getPartUsageDetails: (partId: string, year: number, month: number): PartUsageDetail[] => {
       const { repairOrders } = get();
-      const details: PartUsageDetail[] = [];
+      const orderMap = new Map<string, { quantity: number; amount: number }>();
 
       repairOrders.forEach((order) => {
         const date = new Date(order.repairDate);
         if (date.getFullYear() !== year || date.getMonth() !== month - 1) return;
+        if (order.status === '已作废') return;
 
         order.items.forEach((item) => {
           if (item.partId === partId) {
-            details.push({
-              repairOrderId: order.id,
-              plateNumber: order.plateNumber,
-              repairDate: order.repairDate,
-              quantity: item.quantity,
-              amount: item.subtotal,
+            const existing = orderMap.get(order.id) || { quantity: 0, amount: 0 };
+            orderMap.set(order.id, {
+              quantity: existing.quantity + item.quantity,
+              amount: existing.amount + item.subtotal,
             });
           }
         });
+      });
+
+      const details: PartUsageDetail[] = [];
+      orderMap.forEach((data, orderId) => {
+        const order = repairOrders.find((o) => o.id === orderId);
+        if (order) {
+          details.push({
+            repairOrderId: orderId,
+            plateNumber: order.plateNumber,
+            repairDate: order.repairDate,
+            quantity: data.quantity,
+            amount: data.amount,
+          });
+        }
       });
 
       return details.sort(
@@ -237,9 +426,59 @@ export const useStore = create<AppState>((set, get) => {
       );
     },
 
+    getPartPurchaseRecords: (partId: string): PartPurchaseRecord[] => {
+      const { stockLogs } = get();
+      return stockLogs
+        .filter(
+          (log) =>
+            log.partId === partId &&
+            log.type === '入库' &&
+            (log.reason === '采购入库' || log.purchasePrice !== undefined)
+        )
+        .map((log) => ({
+          id: log.id,
+          partId: log.partId,
+          quantity: log.quantity,
+          purchasePrice: log.purchasePrice || 0,
+          supplier: log.supplier,
+          purchaseOrderNo: log.purchaseOrderNo,
+          createdAt: log.createdAt,
+        }))
+        .sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+    },
+
+    getUnpaidOrders: (filters?) => {
+      let orders = get().repairOrders.filter((o) => o.status === '待付款');
+
+      if (filters?.plateNumber) {
+        orders = orders.filter((o) =>
+          o.plateNumber.toLowerCase().includes(filters.plateNumber!.toLowerCase())
+        );
+      }
+      if (filters?.ownerName) {
+        orders = orders.filter((o) =>
+          (o.ownerName || '').toLowerCase().includes(filters.ownerName!.toLowerCase())
+        );
+      }
+      if (filters?.month) {
+        const [year, month] = filters.month.split('-').map(Number);
+        orders = orders.filter((o) => {
+          const d = new Date(o.repairDate);
+          return d.getFullYear() === year && d.getMonth() === month - 1;
+        });
+      }
+
+      return orders.sort(
+        (a, b) => new Date(a.repairDate).getTime() - new Date(b.repairDate).getTime()
+      );
+    },
+
     getMonthlyStats: (year: number, month: number) => {
       const { repairOrders, parts } = get();
       const monthOrders = repairOrders.filter((order) => {
+        if (order.status === '已作废') return false;
         const date = new Date(order.repairDate);
         return date.getFullYear() === year && date.getMonth() === month - 1;
       });

@@ -29,8 +29,10 @@ export interface RepairOrder {
   faultType: string;
   laborFee: number;
   totalAmount: number;
-  status: '已完成' | '待付款';
+  status: '已完成' | '待付款' | '已作废';
   paidAt?: string;
+  voidedAt?: string;
+  voidReason?: string;
   notes?: string;
   repairDate: string;
   createdAt: string;
@@ -61,6 +63,9 @@ export interface StockLog {
   reason: string;
   relatedOrderId?: string;
   relatedPlateNumber?: string;
+  supplier?: string;
+  purchaseOrderNo?: string;
+  purchasePrice?: number;
   createdAt: string;
 }
 
@@ -70,6 +75,16 @@ export interface PartUsageDetail {
   repairDate: string;
   quantity: number;
   amount: number;
+}
+
+export interface PartPurchaseRecord {
+  id: string;
+  partId: string;
+  quantity: number;
+  purchasePrice: number;
+  supplier?: string;
+  purchaseOrderNo?: string;
+  createdAt: string;
 }
 
 export interface MonthlyStats {
