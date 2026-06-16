@@ -7,6 +7,8 @@ import {
   BarChart3,
   History,
   CreditCard,
+  Wallet,
+  ShoppingCart,
 } from 'lucide-react';
 
 interface NavItem {
@@ -19,6 +21,8 @@ const navItems: NavItem[] = [
   { path: '/dashboard', label: '仪表盘', icon: <LayoutDashboard size={20} /> },
   { path: '/repairs', label: '维修记录', icon: <Wrench size={20} /> },
   { path: '/debt-ledger', label: '欠款台账', icon: <CreditCard size={20} /> },
+  { path: '/payment-records', label: '收款记录', icon: <Wallet size={20} /> },
+  { path: '/purchase-orders', label: '采购管理', icon: <ShoppingCart size={20} /> },
   { path: '/inventory', label: '配件库存', icon: <Package size={20} /> },
   { path: '/stock-logs', label: '库存流水', icon: <History size={20} /> },
   { path: '/reports', label: '统计报表', icon: <BarChart3 size={20} /> },

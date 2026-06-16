@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle, Edit2, Trash2, Printer, X, Save } from 'lucide-
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/utils/format';
-import type { RepairItem } from '@/types';
+import type { RepairItem, PaymentMethod } from '@/types';
 
 const FAULT_TYPES = [
   '刹车系统',
@@ -16,14 +16,19 @@ const FAULT_TYPES = [
   '其他',
 ];
 
+const PAYMENT_METHODS: PaymentMethod[] = ['现金', '微信', '支付宝', '银行卡', '挂账'];
+
 export default function RepairDetail() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { repairOrders, updateRepairOrderStatus, voidRepairOrder, updateRepairOrder } = useStore();
+  const { repairOrders, parts, updateRepairOrderStatus, voidRepairOrder, updateRepairOrder, incrementPrintCount } = useStore();
 
   const [isEditing, setIsEditing] = useState(false);
   const [showVoidDialog, setShowVoidDialog] = useState(false);
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [voidReason, setVoidReason] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('现金');
+  const [paymentNote, setPaymentNote] = useState('');
 
   const [editFaultType, setEditFaultType] = useState('');
   const [editFaultDescription, setEditFaultDescription] = useState('');
@@ -35,6 +40,61 @@ export default function RepairDetail() {
   }, [repairOrders, id]);
 
   const isVoided = order?.status === '已作废';
+
+  const originalPartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!order) return map;
+    order.items.forEach((item) => {
+      const current = map.get(item.partId) || 0;
+      map.set(item.partId, current + item.quantity);
+    });
+    return map;
+  }, [order]);
+
+  const editPartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    editItems.forEach((item) => {
+      const current = map.get(item.partId) || 0;
+      map.set(item.partId, current + item.quantity);
+    });
+    return map;
+  }, [editItems]);
+
+  const getAvailableStock = (partId: string) => {
+    const part = parts.find((p) => p.id === partId);
+    if (!part) return 0;
+    const originalQty = originalPartQtyMap.get(partId) || 0;
+    const newTotalQty = editPartQtyMap.get(partId) || 0;
+    if (newTotalQty > 0) {
+      return part.stock + originalQty - newTotalQty;
+    }
+    return part.stock;
+  };
+
+  const isStockInsufficient = (partId: string) => {
+    const available = getAvailableStock(partId);
+    return available < 0;
+  };
+
+  const hasAnyStockInsufficient = useMemo(() => {
+    const partIds = new Set(editItems.map((item) => item.partId));
+    for (const partId of partIds) {
+      const part = parts.find((p) => p.id === partId);
+      if (!part) continue;
+      const originalQty = originalPartQtyMap.get(partId) || 0;
+      const newTotalQty = editPartQtyMap.get(partId) || 0;
+      let available: number;
+      if (newTotalQty > 0) {
+        available = part.stock + originalQty - newTotalQty;
+      } else {
+        available = part.stock;
+      }
+      if (available < 0) {
+        return true;
+      }
+    }
+    return false;
+  }, [editItems, parts, originalPartQtyMap, editPartQtyMap]);
 
   const startEditing = () => {
     if (!order || isVoided) return;
@@ -66,20 +126,39 @@ export default function RepairDetail() {
 
   const saveEditing = () => {
     if (!order) return;
-    updateRepairOrder(order.id, {
+    if (hasAnyStockInsufficient) {
+      alert('部分配件库存不足，请调整后再保存');
+      return;
+    }
+    const success = updateRepairOrder(order.id, {
       items: editItems,
       laborFee: editLaborFee,
       faultDescription: editFaultDescription,
       faultType: editFaultType,
     });
+    if (!success) {
+      alert('部分配件库存不足，请调整后再保存');
+      return;
+    }
     setIsEditing(false);
   };
 
   const handleMarkPaid = () => {
     if (!order) return;
-    if (window.confirm('确定要标记为已收款吗？')) {
-      updateRepairOrderStatus(order.id, '已完成');
-    }
+    setPaymentMethod('现金');
+    setPaymentNote('');
+    setShowPaymentDialog(true);
+  };
+
+  const confirmPayment = () => {
+    if (!order) return;
+    updateRepairOrderStatus(order.id, '已完成', {
+      method: paymentMethod,
+      note: paymentNote.trim() || undefined,
+    });
+    setShowPaymentDialog(false);
+    setPaymentMethod('现金');
+    setPaymentNote('');
   };
 
   const handleVoid = () => {
@@ -94,6 +173,7 @@ export default function RepairDetail() {
   const handlePrint = () => {
     if (!order) return;
     window.open(`/print/${order.id}`, '_blank');
+    incrementPrintCount(order.id);
   };
 
   const partsTotal = useMemo(() => {
@@ -345,15 +425,30 @@ export default function RepairDetail() {
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900 text-right">
                         {isEditing ? (
-                          <input
-                            type="number"
-                            min={1}
-                            value={item.quantity}
-                            onChange={(e) =>
-                              updateEditItem(item.id, 'quantity', Number(e.target.value))
-                            }
-                            className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-right"
-                          />
+                          <div className="flex flex-col items-end">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                min={1}
+                                value={item.quantity}
+                                onChange={(e) =>
+                                  updateEditItem(item.id, 'quantity', Number(e.target.value))
+                                }
+                                className={cn(
+                                  "w-20 px-2 py-1 text-sm border rounded focus:outline-none focus:ring-1 text-right",
+                                  isStockInsufficient(item.partId)
+                                    ? "border-red-500 focus:ring-red-500"
+                                    : "border-gray-300 focus:ring-blue-500"
+                                )}
+                              />
+                              <span className="text-xs text-gray-500 whitespace-nowrap">
+                                （可用: {getAvailableStock(item.partId)}）
+                              </span>
+                            </div>
+                            {isStockInsufficient(item.partId) && (
+                              <span className="text-xs text-red-500 mt-1">库存不足</span>
+                            )}
+                          </div>
                         ) : (
                           item.quantity
                         )}
@@ -483,6 +578,85 @@ export default function RepairDetail() {
                   className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:bg-red-300 disabled:cursor-not-allowed"
                 >
                   确认作废
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showPaymentDialog && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b px-6 py-4">
+                <h3 className="text-lg font-semibold text-gray-900">确认收款</h3>
+                <button
+                  onClick={() => {
+                    setShowPaymentDialog(false);
+                    setPaymentMethod('现金');
+                    setPaymentNote('');
+                  }}
+                  className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="px-6 py-4 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    收款金额
+                  </label>
+                  <input
+                    type="text"
+                    value={`¥${totalAmount.toFixed(2)}`}
+                    disabled
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    收款方式
+                  </label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
+                  >
+                    {PAYMENT_METHODS.map((method) => (
+                      <option key={method} value={method}>
+                        {method}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    收款备注
+                  </label>
+                  <textarea
+                    value={paymentNote}
+                    onChange={(e) => setPaymentNote(e.target.value)}
+                    rows={3}
+                    placeholder="请输入备注信息（可选）"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 border-t px-6 py-4">
+                <button
+                  onClick={() => {
+                    setShowPaymentDialog(false);
+                    setPaymentMethod('现金');
+                    setPaymentNote('');
+                  }}
+                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={confirmPayment}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                >
+                  确认收款
                 </button>
               </div>
             </div>

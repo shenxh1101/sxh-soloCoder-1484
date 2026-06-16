@@ -196,6 +196,7 @@ export const mockRepairOrders: RepairOrder[] = [
     notes: '客户反馈制动效果明显改善',
     repairDate: daysAgo(15),
     createdAt: daysAgo(15),
+    printCount: 0,
     items: [
       {
         id: 'item-1-1',
@@ -224,6 +225,7 @@ export const mockRepairOrders: RepairOrder[] = [
     paidAt: daysAgo(7),
     repairDate: daysAgo(7),
     createdAt: daysAgo(7),
+    printCount: 0,
     items: [
       {
         id: 'item-2-1',
@@ -285,6 +287,7 @@ export const mockRepairOrders: RepairOrder[] = [
     paidAt: daysAgo(3),
     repairDate: daysAgo(3),
     createdAt: daysAgo(3),
+    printCount: 0,
     items: [
       {
         id: 'item-3-1',
@@ -312,6 +315,7 @@ export const mockRepairOrders: RepairOrder[] = [
     status: '待付款',
     repairDate: daysAgo(2),
     createdAt: daysAgo(2),
+    printCount: 0,
     items: [
       {
         id: 'item-4-1',
@@ -339,6 +343,7 @@ export const mockRepairOrders: RepairOrder[] = [
     status: '待付款',
     repairDate: now.toISOString(),
     createdAt: now.toISOString(),
+    printCount: 0,
     items: [
       {
         id: 'item-5-1',

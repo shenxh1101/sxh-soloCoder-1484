@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CreditCard, DollarSign, Search, Eye, CheckCircle, X } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { formatDate, formatMoney } from '@/utils/format';
-import type { RepairOrder } from '@/types';
+import type { RepairOrder, PaymentMethod } from '@/types';
 
 interface Filters {
   plateNumber: string;
@@ -14,11 +14,21 @@ interface Filters {
 interface ConfirmDialogProps {
   order: RepairOrder | null;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (method: PaymentMethod, note?: string) => void;
 }
 
+const PAYMENT_METHODS: PaymentMethod[] = ['现金', '微信', '支付宝', '银行卡', '挂账'];
+
 function ConfirmDialog({ order, onClose, onConfirm }: ConfirmDialogProps) {
+  const [method, setMethod] = useState<PaymentMethod>('现金');
+  const [note, setNote] = useState('');
+
   if (!order) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onConfirm(method, note || undefined);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -32,42 +42,82 @@ function ConfirmDialog({ order, onClose, onConfirm }: ConfirmDialogProps) {
             <X size={20} />
           </button>
         </div>
-        <div className="px-6 py-4">
-          <div className="space-y-2 text-sm text-gray-600">
-            <div className="flex justify-between">
-              <span>车牌号：</span>
-              <span className="font-medium text-gray-900">{order.plateNumber}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>车主姓名：</span>
-              <span className="font-medium text-gray-900">{order.ownerName || '-'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>维修日期：</span>
-              <span className="font-medium text-gray-900">{formatDate(order.repairDate)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>应收金额：</span>
-              <span className="font-bold text-lg text-orange-600">¥{formatMoney(order.totalAmount)}</span>
+        <form onSubmit={handleSubmit} className="px-6 py-4">
+          <div className="rounded-md bg-gray-50 p-4 mb-4">
+            <div className="space-y-2 text-sm text-gray-600">
+              <div className="flex justify-between">
+                <span>车牌号：</span>
+                <span className="font-medium text-gray-900">{order.plateNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>车主姓名：</span>
+                <span className="font-medium text-gray-900">{order.ownerName || '-'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>维修日期：</span>
+                <span className="font-medium text-gray-900">{formatDate(order.repairDate)}</span>
+              </div>
             </div>
           </div>
-          <p className="mt-4 text-sm text-gray-500">确认已收到上述款项？</p>
-        </div>
-        <div className="flex items-center justify-end gap-3 border-t px-6 py-4">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            取消
-          </button>
-          <button
-            onClick={onConfirm}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
-          >
-            <CheckCircle className="w-4 h-4" />
-            确认收款
-          </button>
-        </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                收款金额
+              </label>
+              <div className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-900 font-bold text-lg text-orange-600">
+                ¥{formatMoney(order.totalAmount)}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                收款方式 <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={method}
+                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:ring-opacity-20"
+              >
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                收款备注
+              </label>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="请输入备注信息（选填）"
+                rows={3}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:ring-opacity-20 resize-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t pt-4 mt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+            >
+              <CheckCircle className="w-4 h-4" />
+              确认收款
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -75,6 +125,7 @@ function ConfirmDialog({ order, onClose, onConfirm }: ConfirmDialogProps) {
 
 export default function DebtLedger() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const getUnpaidOrders = useStore((s) => s.getUnpaidOrders);
   const updateRepairOrderStatus = useStore((s) => s.updateRepairOrderStatus);
 
@@ -90,6 +141,15 @@ export default function DebtLedger() {
   });
   const [confirmOrder, setConfirmOrder] = useState<RepairOrder | null>(null);
   const [searchTriggered, setSearchTriggered] = useState(false);
+
+  useEffect(() => {
+    const monthParam = searchParams.get('month');
+    if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+      setFilters((prev) => ({ ...prev, month: monthParam }));
+      setAppliedFilters((prev) => ({ ...prev, month: monthParam }));
+      setSearchTriggered((v) => !v);
+    }
+  }, [searchParams]);
 
   const orders = useMemo(() => {
     return getUnpaidOrders({
@@ -118,9 +178,9 @@ export default function DebtLedger() {
     setConfirmOrder(order);
   };
 
-  const handleConfirmCollect = () => {
+  const handleConfirmCollect = (method: PaymentMethod, note?: string) => {
     if (confirmOrder) {
-      updateRepairOrderStatus(confirmOrder.id, '已完成');
+      updateRepairOrderStatus(confirmOrder.id, '已完成', { method, note });
       setConfirmOrder(null);
       setSearchTriggered((v) => !v);
     }

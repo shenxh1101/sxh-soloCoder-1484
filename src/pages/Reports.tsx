@@ -11,7 +11,7 @@ import {
   Line,
   Legend,
 } from 'recharts';
-import { TrendingUp, DollarSign, Package, Wrench, X, CheckCircle, Clock } from 'lucide-react';
+import { TrendingUp, DollarSign, Package, Wrench, X, CheckCircle, Clock, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '@/store/useStore';
 import { cn } from '@/lib/utils';
@@ -309,6 +309,27 @@ export default function Reports() {
         {activeTab === 'revenue' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-lg bg-white p-6 shadow-sm border-l-4 border-blue-500">
+                <p className="text-sm text-gray-500">应收总额</p>
+                <p className="mt-2 text-3xl font-bold text-blue-600">
+                  ¥{stats.totalRevenue.toFixed(2)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-white p-6 shadow-sm border-l-4 border-green-500">
+                <p className="text-sm text-gray-500">实收总额</p>
+                <p className="mt-2 text-3xl font-bold text-green-600">
+                  ¥{stats.paidRevenue.toFixed(2)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-white p-6 shadow-sm border-l-4 border-orange-500">
+                <p className="text-sm text-gray-500">欠款总额</p>
+                <p className="mt-2 text-3xl font-bold text-orange-600">
+                  ¥{stats.unpaidRevenue.toFixed(2)}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="rounded-lg bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-3">
                   <div className="rounded-full bg-primary/10 p-3 text-primary">
@@ -351,7 +372,15 @@ export default function Reports() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-lg bg-white p-5 shadow-sm">
+              <div
+                onClick={() => {
+                  const params = new URLSearchParams();
+                  params.set('year', String(year));
+                  params.set('month', String(month));
+                  navigate(`/payment-records?${params.toString()}`);
+                }}
+                className="rounded-lg bg-white p-5 shadow-sm cursor-pointer hover:shadow-md transition-shadow relative"
+              >
                 <div className="flex items-center gap-3">
                   <div className="rounded-full bg-green-100 p-3 text-green-600">
                     <CheckCircle size={24} />
@@ -363,8 +392,18 @@ export default function Reports() {
                     </p>
                   </div>
                 </div>
+                <div className="absolute bottom-3 right-3 text-gray-400">
+                  <ArrowRight size={18} />
+                </div>
               </div>
-              <div className="rounded-lg bg-white p-5 shadow-sm">
+              <div
+                onClick={() => {
+                  const params = new URLSearchParams();
+                  params.set('month', `${year}-${String(month).padStart(2, '0')}`);
+                  navigate(`/debt-ledger?${params.toString()}`);
+                }}
+                className="rounded-lg bg-white p-5 shadow-sm cursor-pointer hover:shadow-md transition-shadow relative"
+              >
                 <div className="flex items-center gap-3">
                   <div className="rounded-full bg-orange-100 p-3 text-orange-600">
                     <Clock size={24} />
@@ -376,7 +415,42 @@ export default function Reports() {
                     </p>
                   </div>
                 </div>
+                <div className="absolute bottom-3 right-3 text-gray-400">
+                  <ArrowRight size={18} />
+                </div>
               </div>
+            </div>
+
+            <div className="rounded-lg bg-white p-6 shadow-sm">
+              <h2 className="mb-4 text-lg font-semibold text-gray-900">
+                {year}年{month}月 收款方式统计
+              </h2>
+              {stats.paymentMethodStats.length === 0 ? (
+                <div className="flex h-32 items-center justify-center text-gray-400">
+                  暂无收款数据
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                  {stats.paymentMethodStats.map((item) => (
+                    <div key={item.method} className="rounded-lg bg-gray-50 p-4 text-center">
+                      <p className="text-sm text-gray-500">{item.method}</p>
+                      <p className="mt-2 text-xl font-bold text-gray-900">
+                        ¥{formatMoney(item.amount)}
+                      </p>
+                    </div>
+                  ))}
+                  {(['现金', '微信', '支付宝', '银行卡', '挂账'] as const).filter(
+                    (m) => !stats.paymentMethodStats.find((s) => s.method === m)
+                  ).map((method) => (
+                    <div key={method} className="rounded-lg bg-gray-50 p-4 text-center">
+                      <p className="text-sm text-gray-500">{method}</p>
+                      <p className="mt-2 text-xl font-bold text-gray-300">
+                        ¥0.00
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="rounded-lg bg-white p-6 shadow-sm">

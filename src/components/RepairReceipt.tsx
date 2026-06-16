@@ -15,16 +15,43 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
   }, [repairOrder.items]);
 
   const isPaid = repairOrder.status === '已完成';
+  const isVoided = repairOrder.status === '已作废';
+  const printCount = repairOrder.printCount || 0;
+  const isReprint = printCount > 0;
 
   return (
-    <>
-      <div className="text-center border-b border-gray-400 pb-3 mb-4">
-        <h1 className="text-2xl font-bold tracking-wider">速修汽车维修中心</h1>
-        <p className="text-xs mt-1 text-gray-700">地址：北京市朝阳区汽修路88号</p>
-        <p className="text-xs text-gray-700">电话：010-88888888</p>
-      </div>
+    <div className="relative">
+      {isVoided && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+          <div className="text-red-600 text-8xl font-bold opacity-40" style={{ transform: 'rotate(-15deg)' }}>
+            作 废
+          </div>
+        </div>
+      )}
 
-      <h2 className="text-xl font-bold text-center mb-4">汽车维修单</h2>
+      {isVoided && (
+        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 mb-4 rounded relative z-10">
+          <div className="font-bold">此单据已作废</div>
+          <div className="text-sm mt-1">作废原因：{repairOrder.voidReason || '-'}</div>
+          <div className="text-sm">作废时间：{repairOrder.voidedAt ? formatDate(repairOrder.voidedAt, true) : '-'}</div>
+        </div>
+      )}
+
+      <div className="relative">
+        {isReprint && (
+          <div className="absolute top-0 right-0 z-10">
+            <span className="text-red-500 text-2xl font-bold italic opacity-50">补打</span>
+          </div>
+        )}
+
+        <div className="text-center border-b border-gray-400 pb-3 mb-4">
+          <h1 className="text-2xl font-bold tracking-wider">速修汽车维修中心</h1>
+          <p className="text-xs mt-1 text-gray-700">地址：北京市朝阳区汽修路88号</p>
+          <p className="text-xs text-gray-700">电话：010-88888888</p>
+        </div>
+
+        <h2 className="text-xl font-bold text-center mb-4">汽车维修单</h2>
+      </div>
 
       <table className="w-full text-sm mb-4 border-collapse">
         <tbody>
@@ -150,7 +177,11 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
         </table>
       </div>
 
-      <div className="mt-8 grid grid-cols-3 gap-4 text-sm">
+      <div className="mt-6 text-center text-xs text-gray-500">
+        打印次数：第 {printCount} 次
+      </div>
+
+      <div className="mt-6 grid grid-cols-3 gap-4 text-sm">
         <div>
           <div className="mb-8">客户签名：</div>
           <div className="border-t border-gray-400 pt-1 text-xs text-gray-600">日期：____________</div>
@@ -163,7 +194,7 @@ function ReceiptContent({ repairOrder }: { repairOrder: RepairReceiptProps['repa
           <div className="mb-8 text-xs text-gray-600">（盖章有效）</div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

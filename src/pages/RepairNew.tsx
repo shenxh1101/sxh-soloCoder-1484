@@ -238,6 +238,7 @@ export default function RepairNew() {
       status: '待付款',
       repairDate: now,
       createdAt: now,
+      printCount: 0,
       items,
     };
 

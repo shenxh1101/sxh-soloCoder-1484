@@ -5,7 +5,7 @@ import RepairReceipt from '@/components/RepairReceipt';
 
 export default function PrintReceipt() {
   const { id } = useParams<{ id: string }>();
-  const { repairOrders, vehicles } = useStore();
+  const { repairOrders, vehicles, incrementPrintCount } = useStore();
 
   const order = useMemo(() => {
     if (!id) return null;
@@ -20,6 +20,12 @@ export default function PrintReceipt() {
       orderNo: repairOrder.id,
     };
   }, [id, repairOrders, vehicles]);
+
+  useEffect(() => {
+    if (id) {
+      incrementPrintCount(id);
+    }
+  }, [id, incrementPrintCount]);
 
   useEffect(() => {
     if (order) {
